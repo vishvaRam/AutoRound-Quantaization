@@ -1,0 +1,11 @@
+
+
+
+uv run vllm serve ./Going-to-Alter/local_model-w4g32/llm-compressor-wint-a16 \
+  --model-impl transformers \
+  --gpu-memory-utilization 0.4 \
+  --max-model-len 16384 \
+  --max-num-batched-tokens 8192 \
+  --limit-mm-per-prompt '{"image": 1}' \
+  --speculative-config '{"method": "mtp", "num_speculative_tokens": 3}' \
+  --api-server-count 2
