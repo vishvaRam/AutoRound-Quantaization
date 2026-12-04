@@ -1,0 +1,17 @@
+uv pip install --upgrade transformers
+
+uv run vllm serve ./AutoRound/local_model-w4g128 \
+  --trust-remote-code \
+  --enable-prefix-caching \
+  --tensor-parallel-size 1 \
+  --max-model-len 32 \
+  --disable-flashinfer-autotune \
+  --gpu-memory-utilization 0.50 \
+  --kv-cache-dtype fp8 \
+  --attention-config.indexer_kv_dtype fp8 \
+  --enable-auto-tool-choice \
+  --tool-call-parser qwen4 \
+  --reasoning-parser qwen4 \
+  --speculative-config '{"method":"mtp","num_speculative_tokens":3,"index_share_for_mtp_iteration":true}'
+
+  
