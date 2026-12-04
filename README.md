@@ -1,228 +1,210 @@
-# AutoRound Quantization Toolkit
-
-A compact collection of notebooks and scripts for weight-only quantization using iterative rounding techniques. This repository contains production-focused pipelines to quantize transformer models, export them in common formats, and run inference with minimal memory overhead.
-
-**What it does:**
-- **Purpose:** Reduce model size and VRAM usage while preserving accuracy.
-- **Approach:** Iterative weight tuning with group-wise quantization and 16-bit activations.
-- **Outputs:** Exportable quantized checkpoints compatible with common inference tools.
-
-**Contents:**
-- **Notebooks:** Ready-to-run Jupyter notebooks for quantization experiments.
-- **Docs:** Implementation notes and examples in the `ReadMe/` folder.
-
-**Quickstart**
-- **Requirements:** Python 3.8+, PyTorch (CUDA recommended for quantization), Jupyter.
-- **Install (example):**
-```
-pip install -r requirements.txt
-# or
-pip install transformers torch auto-round huggingface-hub
-```
-- **Run a notebook:** Launch Jupyter and open the provided `.ipynb` files to reproduce quantization and export flows.
-
-**Usage (inference, generic)**
-```
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
-tokenizer = AutoTokenizer.from_pretrained("<quantized-model-id>")
-model = AutoModelForCausalLM.from_pretrained("<quantized-model-id>", device_map="auto")
-inputs = tokenizer("Hello world", return_tensors="pt")
-print(model.generate(**inputs, max_new_tokens=50))
-```
-
-**Export formats:** AutoRound-native, AWQ, GPTQ (format availability depends on the notebook and export scripts).
-
-**Where to look next:**
-- Implementation notes and model-specific instructions: [ReadMe/](ReadMe/)
-- Quantization notebooks (in root): files ending with `.ipynb`
-
-**License:** Apache-2.0
-
-For detailed tuning parameters, calibration notes, and export steps, see the markdown files in `ReadMe/` and the notebooks in the repository.
-
----
-
-Last updated: February 2026
 # AutoRound Quantization
 
-Comprehensive model quantization project using **Intel's AutoRound** algorithm to create production-ready 4-bit quantized versions of language models. This project demonstrates advanced weight-only quantization techniques optimized for both text and vision-language models.
+A practical collection of quantization recipes and validation scripts built around Intel AutoRound. This repository focuses on producing smaller, deployable checkpoints for text, vision-language, document-understanding, and MoE models, then checking them with Transformers or a local vLLM OpenAI-compatible server.
 
-## 🎯 Project Overview
+Published checkpoints are hosted under the Hugging Face organization [`OpenTensorLab`](https://huggingface.co/OpenTensorLab).
 
-This repository contains automated quantization pipelines for various language models, quantized to **W4A16** (4-bit weights, 16-bit activations) using Intel's AutoRound algorithm with extensive calibration and tuning for optimal accuracy retention.
+## What this repository is for
 
-## 📊 Quantization Details
+The notebooks here are experiment records and repeatable recipes. They cover the full path from a source model to a quantized checkpoint:
 
-The project produces quantized models in multiple formats optimized for different deployment scenarios.
+- Load a base model and tokenizer/processor from Hugging Face.
+- Prepare a calibration dataset, including task-specific samples for OCR and document models.
+- Apply AutoRound weight-only quantization, commonly W4A16.
+- Export the result in multiple deployment formats.
+- Upload the final checkpoint to Hugging Face Hub.
+- Validate the exported model locally or through vLLM.
 
-## 🚀 Key Features
+The repository is deliberately broad rather than a single runnable package. Different models need different calibration data, export constraints, and runtime arguments, so each model family keeps its own notebook and supporting scripts.
 
-### Advanced Quantization Configuration
-```python
-TUNING_CONFIG = {
-    "group_size": 128,              # Fine-grained quantization control
-    "sym": True,                    # Symmetric quantization for better performance
-    "iters": 600,                  # High-precision weight tuning
-    "nsamples": 512,                # Extensive calibration samples
-    "batch_size": 8,                # Optimized for high-end GPUs
-    "seqlen": 2048,                 # Long context support
-    "low_gpu_mem_usage": False,     # Keep on GPU for speed
-    "enable_torch_compile": True,   # JIT compilation acceleration
-    "quant_nontext_module": False   # Preserve vision tower accuracy (VLM only)
-}
+## Quantization methods
+
+### AutoRound
+
+AutoRound is an iterative weight-only quantization method. It tunes rounding decisions to reduce quantization error while keeping activations at higher precision. Most recipes in this repository use:
+
+- **W4A16**: 4-bit weights with 16-bit activations.
+- **W2A16**: used in lower-bit experiments where accuracy trade-offs are being studied.
+- **Group-wise quantization**: commonly `group_size=128` or `group_size=32`, depending on the recipe.
+- **Symmetric quantization**: used where it improves hardware compatibility and predictable inference behavior.
+
+The exact settings are model-specific. Open the relevant notebook rather than assuming one universal configuration.
+
+### Export formats
+
+Depending on the notebook, exported checkpoints may include:
+
+- **AutoRound / AutoGPTQ-compatible output** — the primary AutoRound export.
+- **GPTQ output** — for GPTQ-compatible inference stacks.
+- **LLM Compressor / compressed-tensors output** — for deployments that use that serialization path.
+- **NVFP4 output** — used in selected FP4 experiments.
+
+Not every model produces every format. The notebook for a model is the source of truth for which exports are generated and pushed.
+
+## Model coverage
+
+The repository contains recipes for a range of model families, including:
+
+- Qwen text and vision-language models, including Qwen3, Qwen3.5, Qwen3.8, and Qwen4 experiments.
+- Gemma, IBM Granite, LiquidAI, and other language or MoE models.
+- Document and OCR-focused models such as DotsOCR, Docling/Granite Docling, LightOnOCR, and related pipelines.
+- Specialized experiments involving custom calibration datasets, NVFP4, low-bit W2A16, and MTP-related model patches.
+
+Each model directory contains the notebook or scripts for that specific experiment. Use the matching model family rather than copying settings blindly between architectures.
+
+## Hugging Face organization
+
+Published artifacts should use the organization namespace `OpenTensorLab`:
+
+```text
+OpenTensorLab/<model-name>
 ```
 
-### Quantization Scheme: W4A16
-- **4-bit weights**: Reduced model size (~60% compression)
-- **16-bit activations**: Maintained accuracy with reduced memory footprint
-- **Symmetric quantization**: Better hardware support and inference speed
-- **Group size 128**: Optimal balance between accuracy and efficiency
+For example, a quantized model should be referenced as:
 
-## 🛠️ Installation & Setup
+```python
+model_id = "OpenTensorLab/example-model-W4A16-AutoRound"
+```
+
+If an older notebook still hard-codes the previous personal namespace, update that value locally before rerunning it. Historical output logs may also show the previous namespace; those logs describe past runs and do not define the current publishing target.
+
+Authentication is done through Hugging Face credentials, typically with `huggingface-cli login` or an environment variable such as `HF_TOKEN`. Use a token with write access only when pushing checkpoints.
+
+## Setup
 
 ### Prerequisites
-- Python 3.8+
-- PyTorch with CUDA support (for GPU quantization)
-- High-end GPU with 48GB+ VRAM recommended (A40, A6000, L40, or similar)
 
-### Install Dependencies
+- Python 3.10 or newer is recommended.
+- A CUDA-capable GPU is strongly recommended for quantization.
+- Sufficient GPU memory for the source model and calibration workload. Large MoE and vision-language models may require high-VRAM GPUs or careful memory settings.
+- A Hugging Face account with access to any gated source models used by a recipe.
+
+### Install dependencies
+
+The repository includes a `requirements.txt` captured from a working environment:
 
 ```bash
-# Install core packages
-pip install --upgrade transformers
-pip install auto-round
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
-
-# For Hugging Face Hub integration
-pip install huggingface-hub
+pip install -r requirements.txt
 ```
 
-### Quantization in Jupyter Notebooks
+If you prefer a smaller manual setup for basic AutoRound work, the core packages are:
 
-The project provides two ready-to-use notebooks:
-1. **auto_round_Qwen_3_4B.ipynb** - Quantize the 4B text model
-2. **auto_round_Qwen_3_VL_8B.ipynb** - Quantize the 8B vision-language model
+```bash
+pip install auto-round transformers accelerate safetensors huggingface-hub torch
+```
 
-Run these notebooks to:
-- Load base models from Hugging Face
-- Configure quantization parameters
-- Perform weight tuning (600 iterations)
-- Export to multiple formats (AutoRound, AWQ, GPTQ)
-- Push quantized models to Hugging Face Hub
+For vLLM-based validation, install a vLLM build compatible with your CUDA, PyTorch, and model architecture. For document OCR validation, additional packages such as `openai`, `docling-core`, and image utilities may be required.
 
-## 💡 Usage Examples
+## Running a quantization recipe
 
-### Load Quantized Model (AutoRound Format)
+1. Open the notebook for the model you want to quantize.
+2. Confirm the source model ID, Hugging Face namespace, and local output paths.
+3. Log in to Hugging Face if you will download gated models or push a checkpoint.
+4. Run the setup and calibration cells.
+5. Run the AutoRound tuning step.
+6. Export only the formats needed for deployment.
+7. Check the generated `config.json` and quantization metadata before publishing.
+8. Upload to `OpenTensorLab/<model-name>`.
+9. Validate the published checkpoint with the appropriate runtime.
+
+Calibration data matters. Generic text samples may work for plain language models, but OCR, document parsing, and vision-language models need representative images or document layouts. Several notebooks include custom datasets for this reason.
+
+## Validation scripts
+
+In addition to notebooks, the repository includes small scripts for checking exported models.
+
+### vLLM long-generation benchmark
+
+The vLLM test script sends a streaming chat-completions request to an OpenAI-compatible vLLM server and reports:
+
+- Time to first token.
+- Decode throughput.
+- End-to-end throughput.
+- Median and p95 inter-token latency.
+
+Run a vLLM server first, then point the script at the server URL and model ID.
+
+### Document OCR validation
+
+The Granite Docling test script sends page images to a local vLLM endpoint using the `<doclang>` prompt, saves raw DocLang XML, and converts the response to Markdown, HTML, and structured Docling JSON. It is useful for checking whether a quantized document model still produces parseable output.
+
+### Vision-language inference checks
+
+The sr-d3 script exercises structured `system_one`-style inference with text, a generated receipt image, and batched states. It also measures load time and latency using CUDA synchronization where available.
+
+### MTP export patching
+
+The MTP patching script repairs exported MoE checkpoints that need original BF16 MTP tensors preserved outside the quantized layers. It strips stale or quantized MTP keys, writes clean tensors to `model_extra_tensors.safetensors`, rebuilds the safetensors index, and updates quantization ignore/extra-config entries so loaders do not quantize the MTP layers.
+
+Use this only for models whose export actually requires MTP preservation.
+
+## Loading a quantized model with Transformers
 
 ```python
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained("model_id")
+model_id = "OpenTensorLab/example-model-W4A16-AutoRound"
+
+tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
 model = AutoModelForCausalLM.from_pretrained(
-    "model_id",
+    model_id,
+    trust_remote_code=True,
     device_map="auto",
-    torch_dtype="auto"
+    dtype="auto",
 )
 
-# Inference
-inputs = tokenizer("Your prompt here", return_tensors="pt")
-outputs = model.generate(**inputs, max_length=100)
-print(tokenizer.decode(outputs[0]))
+inputs = tokenizer("Explain W4A16 quantization.", return_tensors="pt").to(model.device)
+outputs = model.generate(**inputs, max_new_tokens=128)
+print(tokenizer.decode(outputs[0], skip_special_tokens=True))
 ```
 
-### Load AWQ Format (Nvidia GPU Optimized)
+For vision-language or document models, use the appropriate `AutoModel` / processor class from the matching notebook. Causal-LM loading is not correct for every architecture in this repository.
 
-```python
-from transformers import AutoModelForCausalLM, AutoTokenizer
-from awq import AutoAWQForCausalLM
+## Loading a quantized model with vLLM
 
-model = AutoAWQForCausalLM.from_quantized("model_id", fuse_layers=True, trust_remote_code=True)
-tokenizer = AutoTokenizer.from_pretrained("model_id")
+A typical vLLM server command looks like:
 
-# Use with vLLM or TGI for production
+```bash
+vllm serve OpenTensorLab/example-model-W4A16-AutoRound \
+  --trust-remote-code \
+  --dtype bfloat16 \
+  --gpu-memory-utilization 0.9 \
+  --max-model-len 32768
 ```
 
-## 📈 Performance Metrics
+For GPTQ exports, vLLM usually detects the quantization method from the checkpoint config. For reasoning or tool-calling models, set the matching reasoning parser and tool-call parser if the model requires them.
 
-### Quantization Accuracy
-- **Iterations**: 600 (production-grade weight tuning)
-- **Calibration Samples**: 512 (comprehensive accuracy preservation)
-- **Compression Ratio**: ~60% size reduction
-- **Memory Savings**: 4x reduction compared to full precision
+Some experiments use FP8 KV cache, prefix caching, chunked prefill, or MTP speculative decoding. Those settings are architecture-specific and should be copied only from a validated configuration.
 
-### Format Compatibility
-| Format | Framework | Platform | Speed |
-|--------|-----------|----------|-------|
-| AutoRound | Auto-Round (Native) | CPU/GPU | High |
-| AWQ | vLLM, TGI, llama.cpp | Nvidia GPU | Very High |
-| GPTQ | llama.cpp, Ollama | CPU/GPU | High |
+## Deployment guidance
 
-## 🔄 Export Formats
+- Use AutoRound/AutoGPTQ exports when you want close integration with AutoRound tooling.
+- Use GPTQ exports when your inference stack has mature GPTQ support.
+- Use LLM Compressor output when your serving path expects compressed-tensors.
+- Use NVFP4 only on hardware and runtimes that support it.
+- Keep the tokenizer/processor files together with the checkpoint.
+- Pin model revisions for production deployments, especially when a repository downloads custom Python code from Hugging Face.
+- Validate accuracy on representative prompts or documents after quantization; lower memory usage alone is not proof that a checkpoint is ready.
 
-The quantization pipeline supports exporting to multiple formats:
+## Repository conventions
 
-1. **AutoRound Format** - Native Intel format for maximum compatibility with auto-round
-2. **AWQ Format** - Optimized for Nvidia GPUs, best with vLLM and Text Generation Inference
-3. **GPTQ Format** - Broad compatibility across different inference frameworks
+- Notebooks are the primary experiment entry points.
+- Model-specific setup belongs with that model, not in a shared global config.
+- Output checkpoints are generated locally first and then pushed to Hugging Face Hub.
+- Historical logs are retained as evidence of past runs; they may contain old model IDs or namespaces.
+- Sensitive credentials should never be committed. Use local login state or environment variables.
 
-## 🤝 Integration with Hugging Face Hub
+## License
 
-All quantized models are automatically pushed to Hugging Face Hub with full model cards and quantization details.
+Released under the Apache License 2.0.
 
-## 📚 Documentation
+## References
 
-For detailed information about quantization implementations, see the [ReadMe/](ReadMe/) folder for implementation details and examples.
-
-## 🔧 Technical Details
-
-### AutoRound Algorithm
-AutoRound is an advanced weight-only quantization algorithm developed by Intel that:
-- Uses iterative weight tuning to minimize quantization error
-- Maintains activation precision at 16-bit for better accuracy
-- Supports group-wise quantization for fine-grained control
-- Achieves state-of-the-art accuracy on large language models
-
-### Why This Approach?
-- **Accuracy**: 600 iterations of weight tuning preserves model quality
-- **Speed**: Reduced model size enables faster inference
-- **Memory**: 4x memory reduction for deployment
-- **Compatibility**: Multiple export formats for different hardware
-- **Production-Ready**: Extensively calibrated with 512 samples
-
-## ⚙️ System Requirements
-
-### For Quantization
-- GPU with 48GB+ VRAM (A40, A6000, L40, A100)
-- CUDA 11.8+
-- Python 3.8+
-- PyTorch compiled with CUDA support
-
-### For Inference
-- CPU or GPU depending on format
-- Minimal VRAM requirements for quantized models
-
-## 🎓 Learning Resources
-
-- [Intel AutoRound GitHub](https://github.com/intel/auto-round)
-- [Quantization Concepts](https://huggingface.co/docs/transformers/quantization)
-- [vLLM Quantization Guide](https://docs.vllm.ai/en/latest/quantization/index.html)
-
-## 📝 License
-
-This project is released under Apache 2.0 license.
-
-## 🙏 Acknowledgments
-
-- **Intel** for the AutoRound quantization algorithm
-- **Hugging Face** for the model hosting and transformers library
-
-## 📞 Support & Contributions
-
-For questions or contributions, review the quantization notebooks for implementation details and the ReadMe folder for documentation.
+- [Intel AutoRound](https://github.com/intel/auto-round)
+- [Hugging Face quantization documentation](https://huggingface.co/docs/transformers/quantization)
+- [vLLM quantization documentation](https://docs.vllm.ai/en/latest/quantization/)
+- [OpenTensorLab on Hugging Face](https://huggingface.co/OpenTensorLab)
 
 ---
 
-**Last Updated**: February 2026
-
-**Project Status**: Production-Ready ✅
+Last updated: December 2026
